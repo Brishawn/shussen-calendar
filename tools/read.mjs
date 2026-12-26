@@ -71,12 +71,12 @@ export function readKouyuu(csv, from, to) {
     const col = can >= 0 ? can : cells.findIndex(c => /^(出港|出船)$/.test(c));
     if (col >= 0) { head = { go: col, seat: cells.findIndex(c => /空|残/.test(c) && c.length < 12), what: cells.findIndex(c => /釣り?(もの|物)/.test(c) && c.length < 12) }; return; }
     if (!head) return;
-    const k = cells.slice(0, 3).map(c => dateOf(c, from)).filter(Boolean)[0];
+    const k = /^\d{1,2}$/.test(cells[0]) && /^\d{1,2}$/.test(cells[1]) ? dateOf(cells[0] + "/" + cells[1], from) : cells.slice(0, 3).map(c => dateOf(c, from)).filter(Boolean)[0]; // 月と日が別の欄のときもある
     if (!k) return;
     const v = cells[head.go] || "";
     if (/^[〇○◯⭕]/.test(v)) go[k] = "yes"; else if (/^[×✕✖❌xX]/.test(v) && !go[k]) go[k] = "no";
     if (k < from || k > to || head.seat < 0) return;
-    const seat = cells[head.seat] || "", d = markOf([head.what >= 0 ? cells[head.what] : "", /^\d+$/.test(seat) ? "" : seat].join(" "), /^\d+$/.test(seat) ? Number(seat) : undefined);
+    const seat = (cells[head.seat] || "").replace(/^空席\s*(?=\d)/, ""), d = markOf([head.what >= 0 ? cells[head.what] : "", /^\d+$/.test(seat) ? "" : seat].join(" "), /^\d+$/.test(seat) ? Number(seat) : undefined);
     if ((d.mark || d.what) && !days[k]) days[k] = d;
   });
   return { go: go, days: days };

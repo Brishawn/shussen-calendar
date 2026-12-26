@@ -41,7 +41,7 @@ const boats = {
   fuji: await read("fuji", fuji),
   shouwa: await read("shouwa", async () => R.readShouwa(await page("https://shouwamaru.1my.jp/"), today, to)),
   kaiou: await read("kaiou", async () => R.readKaiou(await page("https://kaioumaru2019.livedoor.blog/"), today, to)),
-  kouyuu: await read("kouyuu", async () => { const csv = await page(KOUYUU); console.log("こうゆう丸の表", csv.length, JSON.stringify(R.parseCsv(csv).slice(0, 14).map(r => r.slice(0, 9).map(c => c.slice(0, 14))))); const k = R.readKouyuu(csv, today, to); go = k.go; return k.days; }),
+  kouyuu: await read("kouyuu", async () => { const k = R.readKouyuu(await page(KOUYUU), today, to); go = k.go; return k.days; }),
   fujin: await read("fujin", async () => R.readFujin(await page("https://reserve.castingnet.jp/ship01686.html"), today))
 };
 

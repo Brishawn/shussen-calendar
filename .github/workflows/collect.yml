@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: 前回の結果を取り出し、読み直して、data ブランチに置く
         run: |
           git config user.name "github-actions[bot]"
