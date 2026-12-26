@@ -66,8 +66,9 @@
     { name: "金栄丸", url: "https://www.kineimaru.com/", say: "予約ページで確認" },
     { name: "日吉丸", url: "https://papaco2.wixsite.com/papacom/about_us", say: "公開なし（電話で確認）" }
   ];
+  // 3つ目に住所がある船は釣果を読まず、いつもリンクだけを出す
   const CREW = {
-    noh: [["komaru", "子丸"], ["fuji", "ふじ丸"], ["kouyuu", "こうゆう丸"], ["kaiou", "海皇丸"]],
+    noh: [["komaru", "子丸"], ["fuji", "ふじ丸"], ["kouyuu", "こうゆう丸"], ["shouwa", "翔和丸", "https://shouwamaru.1my.jp/"], ["kaiou", "海皇丸"]],
     yaizu: [["fujin", "風神丸"]]
   };
   const catchRow = (name, x) => {
@@ -83,10 +84,10 @@
     const n = el("div", "komaru catch");
     n.append(el("h3", "", "この日の釣果"));
     if (!caught) { n.append(el("p", "note", "釣果をまだ読み込めていません。")); return [n]; }
-    const list = CREW[key].map(([id, name]) => ({ name, all: caught.boats[id], day: (caught.boats[id] || []).filter(x => x.date === date) }));
-    const rows = list.flatMap(b => b.day.map(x => catchRow(b.name, x))), none = list.filter(b => b.all && !b.day.length).map(b => b.name), lost = list.filter(b => !b.all).map(b => b.name);
+    const list = CREW[key].map(([id, name, site]) => ({ name, site, all: caught.boats[id], day: (caught.boats[id] || []).filter(x => x.date === date) }));
+    const rows = list.flatMap(b => b.site ? [catchRow(b.name, { url: b.site, text: "釣果はサイトで確認" })] : b.day.map(x => catchRow(b.name, x))), none = list.filter(b => b.all && !b.day.length).map(b => b.name), lost = list.filter(b => !b.all && !b.site).map(b => b.name);
     if (rows.length) { const u = el("ul"); u.append(...rows); n.append(u); }
-    if (none.length) n.append(el("p", "note", (rows.length ? "この日の釣果なし: " : "この日の釣果は出ていません: ") + none.join("、")));
+    if (none.length) n.append(el("p", "note", (list.some(b => b.day.length) ? "この日の釣果なし: " : "この日の釣果は出ていません: ") + none.join("、")));
     if (lost.length) n.append(el("p", "note", "釣果を読み取れず: " + lost.join("、")));
     return [n];
   }
