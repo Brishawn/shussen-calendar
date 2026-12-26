@@ -96,13 +96,20 @@
   const wentOut = (date, key) => !!caught && CREW[key].some(([id]) => (caught.boats[id] || []).some(x => x.date === date));
   const anchor = (text, url) => { const n = el("a", "", text); n.href = url; n.target = "_blank"; n.rel = "noopener"; return n; };
   // 最新の自動実行で読めなかった船は、いつの情報かを添える
-  const stale = id => { const t = booked.seen && booked.seen[id]; if (!t || booked.at - t < 3600000) return ""; const s = jst(t); return "（" + Number(s.slice(5, 7)) + "/" + Number(s.slice(8, 10)) + " " + s.slice(11, 16) + " 時点）"; };
+  const stale = id => { const t = booked.seen && booked.seen[id]; if (!t || booked.at - t < 60000) return ""; const s = jst(t); return "（" + Number(s.slice(5, 7)) + "/" + Number(s.slice(8, 10)) + " " + s.slice(11, 16) + " 時点）"; };
   const bookShort = b => (b.mark === "空" ? "空" + b.seats : b.mark === "募集" ? "空" : b.mark || "予約");
   const bookLong = b => ({ 空: "空き " + b.seats + "席", 満: "満席", 受付: "受付中", 貸切: "貸切", 休: "休業日", 募集: "空きあり" }[b.mark] || "未定");
-  // 予約と釣果。GitHubの自動実行（tools/collect.mjs）が数時間ごとに作ったものを読む
-  async function bookings() {
-    if (!DATA || (info && info.got && Date.now() - info.got < 10 * 60000)) return;
-    try { const j = await get(DATA); if (!j || !j.boats || !j.caught) return; info = { ...j, got: Date.now() }; save(PRE + "info", info); unpack(); } catch (e) { return; /* 前回の分を使う */ }
+  // 予約と釣果。Googleの読み取り役から受け取る。now を付けると、船のサイトを読み直してから返ってくる
+  let missed = false; // 直近の読み取りに失敗したか
+  const ask4 = async now => { const r = await fetch(DATA + (now ? "?now=1&t=" : "?t=") + Date.now(), { cache: "no-store", signal: AbortSignal.timeout(now ? 90000 : 30000) }); if (!r.ok) throw new Error("HTTP " + r.status); const j = await r.json(); if (!j.at || !j.boats || !j.caught) throw new Error("中身なし"); return j; };
+  async function bookings(force) {
+    if (!DATA || (!force && info && info.got && Date.now() - info.got < 10 * 60000)) return;
+    try {
+      let j = await ask4(force);
+      if (!force && Date.now() - j.at > 2 * 3600000) j = await ask4(true).catch(() => j); // 1時間ごとの更新が止まっていたら、ここで読み直す
+      if (!info || j.at >= info.at) { info = { ...j, got: Date.now() }; save(PRE + "info", info); unpack(); }
+      missed = force && Object.keys(j.errors || {}).some(k => /^[a-z]+$/.test(k));
+    } catch (e) { missed = true; return; /* 前回の分を使う */ }
     compute(); draw(); method();
     if (!load(PRE + "seeded", 0)) loadOld();
     if (open && !busyTyping()) detail(open.date, open.key);
@@ -180,7 +187,7 @@
 
   async function refresh(force) {
     if (busy) return;
-    if (!force && raw && Date.now() - raw.at < FRESH) { bookings(); return; }
+    if (!force && raw && Date.now() - raw.at < FRESH) { bookings().then(() => status()); return; }
     busy = true; status();
     let failed = false;
     if (window.SHUSSEN_SAMPLE) raw = window.SHUSSEN_SAMPLE;
@@ -192,17 +199,20 @@
         save(CACHE, raw);
       }
     }
-    await bookings();
+    if (DATA && !SAMPLE && (force || !info)) { busy = "boats"; compute(); draw(); status(); }
+    await bookings(force);
     busy = false;
     compute(); draw(); status(failed); method();
     if (open) detail(open.date, open.key);
   }
 
+  const clockOf = t => { const s = jst(t); return Number(s.slice(5, 7)) + "/" + Number(s.slice(8, 10)) + " " + s.slice(11, 16); };
   function status(failed) {
     const box = $("status"), stamp = raw ? jst(raw.at) : "";
     const when = raw ? Number(stamp.slice(5, 7)) + "/" + Number(stamp.slice(8, 10)) + " " + stamp.slice(11, 16) : "";
-    box.textContent = busy ? "予報を取得しています…" : window.SHUSSEN_SAMPLE ? "見本データを表示中（実際の予報ではありません）" : failed ? (raw ? "一部の予報を取得できませんでした。" + when + " のデータを含みます" : "予報を取得できませんでした。通信を確かめて、更新を押してください") : raw ? when + " 時点の予報" + (KEYS.some(k => raw.ports[k] && !raw.ports[k].issued) ? "（気象庁の予報文は取得できず）" : "") : "";
-    $("reload").disabled = busy;
+    box.textContent = busy === "boats" ? "船の予約と釣果を読んでいます…" : busy ? "予報を取得しています…" : window.SHUSSEN_SAMPLE ? "見本データを表示中（実際の予報ではありません）" : failed ? (raw ? "一部の予報を取得できませんでした。" + when + " のデータを含みます" : "予報を取得できませんでした。通信を確かめて、更新を押してください") : raw ? when + " 時点の予報" + (KEYS.some(k => raw.ports[k] && !raw.ports[k].issued) ? "（気象庁の予報文は取得できず）" : "") : "";
+    if (!busy && DATA && !SAMPLE) box.append(el("br"), info ? clockOf(info.at) + " 時点の予約・釣果" + (missed ? "（最新を読めなかった分は前回の内容）" : "") : "予約・釣果は取得できませんでした");
+    $("reload").disabled = !!busy;
   }
 
   function draw() {
