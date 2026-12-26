@@ -1,0 +1,17 @@
+{
+  "name": "出船確度カレンダー",
+  "short_name": "出船確度",
+  "description": "能生と焼津の釣り船が出そうかを日ごとに示すカレンダー",
+  "lang": "ja",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b4a6b",
+  "theme_color": "#0b4a6b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

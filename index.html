@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>出船確度カレンダー</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="能生と焼津の釣り船が出そうかを、波と風の予報から日ごとに示すカレンダー">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b4a6b">
+<meta name="apple-mobile-web-app-title" content="出船確度">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="bar"><div><h1>出船確度カレンダー</h1><p id="status" role="status"></p></div><button id="reload" type="button">更新</button></div></header>
+<main>
+<section aria-label="カレンダー">
+<h2 id="month"></h2>
+<div class="key"><span><i class="mark noh" style="font-style:normal">能</i>能生</span><span><i class="mark yaizu" style="font-style:normal">焼</i>焼津</span><span>数字は出船確度（%）</span><span>点線は結果の記録待ち</span><span id="bookkey" hidden>下の小さな文字は予約状況（能生は子丸、焼津は風神丸。空2＝空き2席）</span><span>「釣果」はその日の釣果がある印</span></div>
+<div class="back"><button id="older" type="button">前の4週間を見る</button><button id="home" type="button" hidden>今週に戻す</button></div>
+<div id="grid"></div>
+<button id="more" type="button" hidden></button>
+</section>
+<aside id="panel" aria-label="確度の詳細"><div class="top"><h2 id="when"></h2><button id="close" type="button" aria-label="閉じる">✕</button></div><div id="body"></div></aside>
+<section id="app">
+<h2>アプリとして使う</h2>
+<button id="install" type="button" hidden>この端末に入れる</button>
+<p>iPhone: Safariで開き、共有ボタン →「ホーム画面に追加」</p>
+<p>Android: Chromeのメニュー →「ホーム画面に追加」</p>
+<p>PC: ChromeかEdgeのアドレスバー右側のインストールのアイコン</p>
+</section>
+<form id="codeform" hidden>
+<h2>仲間と記録を共有する</h2>
+<p>船の予約状況と釣果も、合言葉を入れると表示されます。</p>
+<label for="code">合言葉</label>
+<div class="row"><input id="code" autocomplete="off" autocapitalize="off" maxlength="60"><button type="submit">共有する</button></div>
+<p id="codenote" class="note" role="status"></p>
+</form>
+<section class="about">
+<h2>この数字について</h2>
+<p>4〜14時の波と風、気象庁の予報文から計算した非公式の目安です。上限などの基準は推定で、船宿の判断とは関係ありません。出船するかは船長が決めます。必ず船宿に確かめてください。</p>
+<p>データ: <a href="https://open-meteo.com/">Open-Meteo</a>（CC BY 4.0、加工あり）、<a href="https://www.jma.go.jp/">気象庁ホームページ</a>の予報を加工して作成。能生の基準は<a href="https://komaru694.jimdofree.com/">子丸のホームページ</a>、焼津の基準は<a href="http://yaizutsurihunebukai.blogspot.com/p/blog-post.html">焼津釣舟部会</a>、予約状況と釣果は各船の公開ページの情報</p>
+</section>
+<section class="about">
+<h2>判定のしかた</h2>
+<ol>
+<li><b>予報を集める。</b>波と風は時間ごとの予報、海全体の様子は気象庁の予報文を使います。見るのは4〜14時です。</li>
+<li><b>もとの点数を出す。</b>波と風をそれぞれ「低いほど高得点」に直し、条件の悪い3時間の平均どうしを掛けます。最高は90%です。</li>
+<li><b>上限をかける。</b>下の表の条件に当たると、確度はその%を超えません。複数当たれば、いちばん低いものを使います。</li>
+<li><b>実績で補正する。</b>出船と欠航の実績が港ごとに合わせて5日分たまり、両方がそろうと、計算式とのずれを直します。釣果が出た日は、自動で「出船」の実績として使います。全体の高め・低め、波、風の3つを調整し、件数が少ないうちは小さく動かします。動く幅は上に30、下に40ポイントまでです。同じ日の記録は、何人分あっても1日分と数えます。欠航の理由が「人数不足」「休業」など天候以外と分かるものは使いません。能生は、こうゆう丸が前日17時過ぎに公開する出港可否（〇×）も自動で記録し、仲間の記録も釣果もない日の学習に使います。</li>
+</ol>
+<p><b>能生の実際の基準。</b>子丸が公表している業務規程では、能生の遊漁船グループが話し合って決めます。目安は、各種警報、出航地の波2m、風10m、視程500m、落雷のおそれです。1回目の判断は前日17時、最終判断は当日5時です。下の表はこれに合わせ、沖の予報とのずれを見込んで決めました。視程は計算に入れていません。</p>
+<p><b>焼津の実際の基準。</b>風神丸が公表している業務規程では、船長が単独で決めます。目安は、各種警報、波1m、風10m、視程1000m、落雷のおそれです。漁場で引き返す目安も波1m、風10mです。下の表はこれをもとに決めました。</p>
+<div id="rules"></div>
+</section>
+</main>
+<div id="shade"></div>
+<script src="config.js"></script>
+<script src="score.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
