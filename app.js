@@ -26,7 +26,7 @@
   function unpack() {
     if (SAMPLE) { booked = window.SHUSSEN_SAMPLE.booked; caught = window.SHUSSEN_SAMPLE.caught; return; }
     if (!info) return;
-    booked = { at: info.at, boats: info.boats || {} }; caught = { at: info.at, boats: info.caught || {} }; auto = info.auto || {}; idle = new Set(info.idle || []);
+    booked = { at: info.at, boats: info.boats || {}, seen: info.seen || {} }; caught = { at: info.at, boats: info.caught || {} }; auto = info.auto || {}; idle = new Set(info.idle || []);
   }
   const idOf = (key, date) => key + "|" + date;
   // 天候ではないと分かる理由の欠航は、学習に使わない
@@ -92,6 +92,8 @@
   }
   const wentOut = (date, key) => !!caught && CREW[key].some(([id]) => (caught.boats[id] || []).some(x => x.date === date));
   const anchor = (text, url) => { const n = el("a", "", text); n.href = url; n.target = "_blank"; n.rel = "noopener"; return n; };
+  // 最新の自動実行で読めなかった船は、いつの情報かを添える
+  const stale = id => { const t = booked.seen && booked.seen[id]; if (!t || booked.at - t < 3600000) return ""; const s = jst(t); return "（" + Number(s.slice(5, 7)) + "/" + Number(s.slice(8, 10)) + " " + s.slice(11, 16) + " 時点）"; };
   const bookShort = b => (b.mark === "空" ? "空" + b.seats : b.mark === "募集" ? "空" : b.mark || "予約");
   const bookLong = b => ({ 空: "空き " + b.seats + "席", 満: "満席", 受付: "受付中", 貸切: "貸切", 休: "休業日", 募集: "空きあり" }[b.mark] || "未定");
   // 予約と釣果。GitHubの自動実行（tools/collect.mjs）が数時間ごとに作ったものを読む
@@ -256,7 +258,7 @@
       n.append(el("h3", "", "能生のほかの船"));
       FLEET.forEach(f => {
         const all = f.read && booked.boats[f.read], b = all && all[date], li = el("li");
-        li.append(anchor(f.name, f.url), el("span", "state" + (b && (b.mark === "空" || b.mark === "募集") ? " free" : ""), (f.say && !all) ? f.say : (!all ? "読み取れず" : b ? bookLong(b) : "記載なし")), el("span", "what", b ? b.what : ""));
+        li.append(anchor(f.name, f.url), el("span", "state" + (b && (b.mark === "空" || b.mark === "募集") ? " free" : ""), (f.say && !all) ? f.say : (!all ? "読み取れず" : (b ? bookLong(b) : "記載なし") + stale(f.read))), el("span", "what", b ? b.what : ""));
         list.append(li);
       });
       n.append(list); box.append(n);
@@ -266,7 +268,7 @@
       const n = el("div", "komaru"), link = anchor(MAIN[key].name + "の予約ページ", MAIN[key].url);
       n.append(el("h3", "", MAIN[key].name + "の予約: " + bookLong(k)));
       if (k.what) n.append(el("p", "", "釣りもの: " + k.what));
-      const s = jst(booked.at), p2 = el("p", "note", Number(s.slice(5, 7)) + "/" + Number(s.slice(8, 10)) + " " + s.slice(11, 16) + " 時点。" + MAIN[key].say);
+      const s = jst(booked.seen && booked.seen[MAIN[key].id] || booked.at), p2 = el("p", "note", Number(s.slice(5, 7)) + "/" + Number(s.slice(8, 10)) + " " + s.slice(11, 16) + " 時点。" + MAIN[key].say);
       p2.append(link); n.append(p2); box.append(n);
     };
     const rating = () => {

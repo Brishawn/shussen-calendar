@@ -1,6 +1,7 @@
 // GitHubの自動実行で数時間ごとに動く。各船の公開ページを読んで boats.json を作る
 // 使い方: node tools/collect.mjs 前回のboats.json 書き出し先
-import { readFileSync, writeFileSync } from "node:fs";
+// 環境変数 ONLY に船の名前を入れると、その船だけ読み直す（ほかは前回の分のまま）
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import * as R from "./read.mjs";
 
 const [, , before, target] = process.argv, UA = "shussen-calendar (+https://github.com/Brishawn/shussen-calendar)";
@@ -20,9 +21,11 @@ async function page(url) {
 const RULE = 2; // 釣果の見分け方を変えたら上げる。前の見分け方で残した分を捨てる
 let old = {};
 try { old = JSON.parse(readFileSync(before, "utf8")); } catch { /* 初回 */ }
-if (old.rule !== RULE) old = { auto: old.auto, boats: old.boats };
-const errors = {};
+if (old.rule !== RULE) old = { auto: old.auto, boats: old.boats, seen: old.seen };
+const ONLY = (process.env.ONLY || "").split(" ").filter(Boolean), errors = {};
+const skip = name => ONLY.length > 0 && !ONLY.includes(name.split(" ").pop());
 const read = async (name, f) => {
+  if (skip(name)) return null;
   try { const v = await f(); if (v && (Array.isArray(v) ? v.length : Object.keys(v).length)) return v; errors[name] = "中身なし"; } catch (e) { errors[name] = String(e.message || e).slice(0, 80); }
   return null;
 };
@@ -47,11 +50,11 @@ const boats = {
   fujin: await read("fujin", async () => R.readFujin(await page("https://reserve.castingnet.jp/ship01686.html"), today))
 };
 
-// 読めなかった船は、1日以内なら前回の分を使う
-const lost = {};
-for (const k of Object.keys(boats)) if (!boats[k]) {
-  lost[k] = (old.lost || {})[k] || Date.now();
-  if (Date.now() - lost[k] < 86400000) boats[k] = later((old.boats || {})[k]) || null;
+// 読めなかった船は、3日以内なら前回の分を使う。seen は最後に読めた時刻
+const seen = { ...(old.seen || {}) };
+for (const k of Object.keys(boats)) {
+  if (boats[k]) seen[k] = Date.now();
+  else if (seen[k] && Date.now() - seen[k] < 3 * 86400000) boats[k] = later((old.boats || {})[k]) || null;
 }
 
 // 釣果。元のページから消えた日も残す（400日分まで）
@@ -80,6 +83,8 @@ const auto = Object.fromEntries(Object.entries({ ...(old.auto || {}), ...(go || 
 const idle = new Set(old.idle || []), list = fresh.komaru && caught.komaru, first = list && list[list.length - 1].date;
 if (komaru && list) for (const [k, b] of Object.entries(komaru)) if (k <= day(-2) && k >= first) { if (/^(満|貸切)$/.test(b.mark) && !list.some(x => x.date === k)) idle.add(k); else idle.delete(k); }
 
-writeFileSync(target, JSON.stringify({ rule: RULE, at: Date.now(), boats, caught, auto, idle: [...idle].filter(k => k >= day(-400)).sort(), lost, errors }) + "\n");
+const failed = [...new Set(Object.keys(errors).map(n => n.split(" ").pop()))].join(" ");
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "failed=" + failed + "\n");
+writeFileSync(target, JSON.stringify({ rule: RULE, at: ONLY.length && old.at ? old.at : Date.now(), boats, caught, auto, idle: [...idle].filter(k => k >= day(-400)).sort(), seen, errors }) + "\n");
 const n = v => (v ? (Array.isArray(v) ? v.length : Object.keys(v).length) : "読めず");
 console.log("予約", Object.entries(boats).map(([k, v]) => k + ":" + n(v)).join(" "), "\n釣果", Object.entries(fresh).map(([k, v]) => k + ":" + n(v)).join(" "), "\n可否", n(auto), "子丸の出ていない日", idle.size, "\n", errors);
