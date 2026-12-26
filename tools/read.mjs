@@ -128,7 +128,7 @@ export function readShouwa(html, from, to) {
 export function readKaiou(html, from, to) {
   const days = {};
   let at = Date.parse(from + "T00:00:00Z") - 40 * 86400000;
-  plain(html.replace(/<br\s*\/?>/gi, "\n")).split("\n").map(halfOf).forEach(s => {
+  plain(html.replace(/<br\s*\/?>/gi, "\n")).replace(/(?=(?:[\d０-９]{1,2}月)?[\d０-９]{1,2}日[\s\u3000]*[（(][\s\u3000]*[日月火水木金土])/g, (m, i, t) => (/[\d０-９月]/.test(t[i - 1] || "") ? "" : "\n")).split("\n").map(halfOf).forEach(s => {
     const m = /^(?:\d{1,2}月)?\s*(\d{1,2})日\s*[（(]\s*([日月火水木金土])[^）)]*[）)]\s*(.*)$/.exec(s);
     if (!m) return;
     for (let i = 0; i < 70; i++) {

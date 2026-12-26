@@ -15,8 +15,10 @@ async function page(url) {
   const b = Buffer.from(await r.arrayBuffer()), set = /charset=["']?([\w-]+)/i.exec((r.headers.get("content-type") || "") + " " + b.subarray(0, 3000).toString("latin1"));
   return new TextDecoder(set ? set[1] : "utf-8").decode(b);
 }
+const RULE = 2; // 釣果の見分け方を変えたら上げる。前の見分け方で残した分を捨てる
 let old = {};
 try { old = JSON.parse(readFileSync(before, "utf8")); } catch { /* 初回 */ }
+if (old.rule !== RULE) old = { auto: old.auto };
 const errors = {};
 const read = async (name, f) => {
   try { const v = await f(); if (v && (Array.isArray(v) ? v.length : Object.keys(v).length)) return v; errors[name] = "中身なし"; } catch (e) { errors[name] = String(e.message || e).slice(0, 80); }
@@ -39,12 +41,13 @@ const boats = {
   fuji: await read("fuji", fuji),
   shouwa: await read("shouwa", async () => R.readShouwa(await page("https://shouwamaru.1my.jp/"), today, to)),
   kaiou: await read("kaiou", async () => R.readKaiou(await page("https://kaioumaru2019.livedoor.blog/"), today, to)),
-  kouyuu: await read("kouyuu", async () => { const k = R.readKouyuu(await page(KOUYUU), today, to); go = k.go; return k.days; }),
+  kouyuu: await read("kouyuu", async () => { const csv = await page(KOUYUU); console.log("こうゆう丸の表", csv.length, JSON.stringify(R.parseCsv(csv).slice(0, 14).map(r => r.slice(0, 9).map(c => c.slice(0, 14))))); const k = R.readKouyuu(csv, today, to); go = k.go; return k.days; }),
   fujin: await read("fujin", async () => R.readFujin(await page("https://reserve.castingnet.jp/ship01686.html"), today))
 };
 
 // 釣果。元のページから消えた日も残す（400日分まで）
-const real = x => /kg|キロ|匹|本|枚|杯|釣れ/i.test(x.body) && /お客様|出港|出船|船中|一人|1人/.test(x.body);
+// こうゆう丸は解説記事も多いので、書き出しが「お客様と…出港しました」のものだけを釣果とみなす
+const real = x => /お客様/.test(x.body.slice(0, 110)) && /(出港|出船)しました|便でした/.test(x.body.slice(0, 110));
 const feed = async url => R.readFeed(await page(url), today);
 const fresh = {
   komaru: await read("釣果 komaru", () => feed("https://komaru694.hatenablog.com/rss")),
@@ -68,6 +71,6 @@ const auto = Object.fromEntries(Object.entries({ ...(old.auto || {}), ...(go || 
 const idle = new Set(old.idle || []), list = fresh.komaru && caught.komaru, first = list && list[list.length - 1].date;
 if (komaru && list) for (const [k, b] of Object.entries(komaru)) if (k <= day(-2) && k >= first) { if (/^(満|貸切)$/.test(b.mark) && !list.some(x => x.date === k)) idle.add(k); else idle.delete(k); }
 
-writeFileSync(target, JSON.stringify({ at: Date.now(), boats, caught, auto, idle: [...idle].filter(k => k >= day(-400)).sort(), errors }) + "\n");
+writeFileSync(target, JSON.stringify({ rule: RULE, at: Date.now(), boats, caught, auto, idle: [...idle].filter(k => k >= day(-400)).sort(), errors }) + "\n");
 const n = v => (v ? (Array.isArray(v) ? v.length : Object.keys(v).length) : "読めず");
 console.log("予約", Object.entries(boats).map(([k, v]) => k + ":" + n(v)).join(" "), "\n釣果", Object.entries(fresh).map(([k, v]) => k + ":" + n(v)).join(" "), "\n可否", n(auto), "子丸の出ていない日", idle.size, "\n", errors);
