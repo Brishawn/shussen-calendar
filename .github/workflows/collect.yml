@@ -3,17 +3,48 @@ on:
   schedule:
     - cron: "11,41 * * * *"
   workflow_dispatch:
+    inputs:
+      test:
+        description: "試し運転の残り回数（ふだんは0）"
+        default: "0"
   push:
     branches: [main]
     paths: ["tools/**", "score.js", ".github/workflows/collect.yml"]
 permissions:
   contents: write
-concurrency:
-  group: collect
+  actions: write
 jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: collect
+    outputs:
+      ran: ${{ steps.read.outputs.ran }}
+      at: ${{ steps.read.outputs.at }}
     steps:
       - uses: actions/checkout@v5
-      - run: bash tools/run.sh
+      - id: read
+        run: bash tools/run.sh
+  # 読み終えたら、環境 wait の待ち時間（機械を使わずに待つ）のあとで次の回を起こす
+  next:
+    needs: collect
+    if: ${{ always() && needs.collect.outputs.ran == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ${{ (inputs.test || '0') != '0' && 'test' || 'wait' }}
+    concurrency:
+      group: next
+      cancel-in-progress: true
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          AT: ${{ needs.collect.outputs.at }}
+          TEST: ${{ inputs.test || '0' }}
+        run: |
+          waited=$(( $(date +%s) - AT ))
+          if [ "$TEST" -gt 0 ]; then n=$((TEST - 1))
+          elif [ "$waited" -lt 1200 ]; then echo "::warning::環境 wait の待ち時間が設定されていないので、ここで止める（${waited}秒）"; exit 0
+          else n=0; fi
+          gh workflow run collect.yml -R "$GITHUB_REPOSITORY" --ref main -f test="$n"
+          echo "次の回を起こした（${waited}秒待ち、残り試し $n）"

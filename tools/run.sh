@@ -10,6 +10,7 @@ if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ -f ../data/model.json ]; then
   age=$(( $(date +%s) - $(node -p 'JSON.parse(require("fs").readFileSync("../data/model.json")).at/1000|0') ))
   if [ "$age" -lt 9000 ]; then echo "前回から${age}秒。まだ読まない"; exit 0; fi
 fi
+echo "ran=1" >> "$GITHUB_OUTPUT"; echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
 node tools/collect.mjs ../data/boats.json ../data/boats.json
 cd ../data
 git add boats.json model.json
