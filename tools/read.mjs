@@ -26,15 +26,6 @@ export function readFeed(xml, today) {
   }).filter(x => x.date);
 }
 
-// 翔和丸: 「釣果」の見出しのあとに「12月25日 魚の名前…」が並ぶ
-export function readShouwaCatch(html, today) {
-  const s = plain(html).replace(/\n/g, " "), i = s.lastIndexOf(" 釣果 "), list = [], re = /([\d０-９]{1,2}月[\d０-９]{1,2}日)\s*([^\d０-９]{2,120})/g;
-  let m;
-  const part = s.slice(Math.max(0, i)).split(/翔和丸[\s\u3000]*紹介/)[0];
-  while ((m = re.exec(part))) { const d = dateOf(m[1], today); if (d && d <= today) list.push({ date: d, title: "", text: cut(m[2], 45), url: "https://shouwamaru.1my.jp/" }); }
-  return list;
-}
-
 // 風神丸: 「釣行日：2026年12月24日（木）大潮 魚の名前 大きさ 数 コメント」が並ぶ
 export function readFujinCatch(html) {
   return plain(html).replace(/\n/g, " ").split(/釣行日[：:]/).slice(1).map(s => {
@@ -104,22 +95,6 @@ export function readFujin(html, from) {
         else if (rank[mark] === rank[old.mark] && what && old.what.indexOf(what) < 0) old.what += "・" + what;
       });
     });
-  });
-  return days;
-}
-
-// 翔和丸: 「2026/12」の見出しのあとに、日付で始まるマスが並ぶ
-export function readShouwa(html, from, to) {
-  const days = {};
-  let month = "", last = 0;
-  plain(html).split("\n").map(halfOf).forEach(s => {
-    const h = /^(20\d\d)\/(\d{1,2})$/.exec(s);
-    if (h) { month = h[1] + "-" + ("0" + h[2]).slice(-2); last = 0; return; }
-    const m = /^(\d{1,2})(?!\d)\s*(.*)$/.exec(s);
-    if (!month || !m || Number(m[1]) !== last + 1 || last >= 31) return;
-    last++;
-    const k = month + "-" + ("0" + last).slice(-2);
-    if (m[2] && k >= from && k <= to) { days[k] = markOf(m[2]); if (/[×✕]/.test(m[2])) days[k].what = (days[k].what + " ×印あり").trim(); }
   });
   return days;
 }

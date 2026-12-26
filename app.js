@@ -60,14 +60,14 @@
   // 能生のほかの船。read のある船は日ごとに読む。ないものは予約ページへのリンクだけ
   const FLEET = [
     { name: "ふじ丸", read: "fuji", url: "https://fujimaru227.wixsite.com/mysite" },
-    { name: "翔和丸", read: "shouwa", url: "https://shouwamaru.1my.jp/" },
+    { name: "翔和丸", url: "https://shouwamaru.1my.jp/", say: "予約・釣果はサイトで確認" },
     { name: "海皇丸", read: "kaiou", url: "https://kaioumaru2019.livedoor.blog/" },
     { name: "こうゆう丸", read: "kouyuu", url: "https://kouyuu-ngt.com/yoyaku_jyoukyou.html", say: "予約ページで確認" },
     { name: "金栄丸", url: "https://www.kineimaru.com/", say: "予約ページで確認" },
     { name: "日吉丸", url: "https://papaco2.wixsite.com/papacom/about_us", say: "公開なし（電話で確認）" }
   ];
   const CREW = {
-    noh: [["komaru", "子丸"], ["fuji", "ふじ丸"], ["kouyuu", "こうゆう丸"], ["shouwa", "翔和丸"], ["kaiou", "海皇丸"]],
+    noh: [["komaru", "子丸"], ["fuji", "ふじ丸"], ["kouyuu", "こうゆう丸"], ["kaiou", "海皇丸"]],
     yaizu: [["fujin", "風神丸"]]
   };
   const catchRow = (name, x) => {

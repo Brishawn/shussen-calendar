@@ -10,42 +10,10 @@ permissions:
   contents: write
 concurrency:
   group: collect
-# 機械によっては、つながらない船のサイトがある。読めなかった船だけ、別の機械で2回まで読み直す
 jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    outputs:
-      failed: ${{ steps.read.outputs.failed }}
     steps:
       - uses: actions/checkout@v5
-      - id: read
-        env:
-          ONLY: ""
-        run: bash tools/run.sh
-  again:
-    needs: collect
-    if: needs.collect.outputs.failed != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      failed: ${{ steps.read.outputs.failed }}
-    steps:
-      - uses: actions/checkout@v5
-      - id: read
-        env:
-          ONLY: ${{ needs.collect.outputs.failed }}
-        run: bash tools/run.sh
-  last:
-    needs: again
-    if: needs.again.outputs.failed != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      failed: ${{ steps.read.outputs.failed }}
-    steps:
-      - uses: actions/checkout@v5
-      - id: read
-        env:
-          ONLY: ${{ needs.again.outputs.failed }}
-        run: bash tools/run.sh
+      - run: bash tools/run.sh
