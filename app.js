@@ -47,6 +47,8 @@
   const truth = (v, date) => { const s = v.skip ? "" : outcome(v, date); return s ? (s === "出船" ? 1 : 0) : null; };
   function train() {
     for (const key of KEYS) {
+      // 自分で押した記録がなければ、自動実行が作った補正をそのまま使う（ウィジェットと同じ値になる）
+      if (info && info.models && info.models[key] && !Object.keys(mine).some(k => k.startsWith(key + "|"))) { models[key] = info.models[key]; continue; }
       const dates = new Set([...Object.keys(mine).filter(k => k.startsWith(key + "|")).map(k => k.split("|")[1]), ...CREW[key].flatMap(([id]) => (caught && caught.boats[id] || []).map(x => x.date)), ...(key === "noh" ? [...Object.keys(auto), ...idle] : [])]);
       models[key] = learn([...dates].filter(d => d <= today()).map(d => { const v = votes(key, d), f = v.f || snaps[idOf(key, d)], y = truth(v, d); return f && y !== null ? { ...f, y } : {}; }));
     }

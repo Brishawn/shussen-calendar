@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["tools/**", ".github/workflows/collect.yml"]
+    paths: ["tools/**", "score.js", ".github/workflows/collect.yml"]
 permissions:
   contents: write
 concurrency:

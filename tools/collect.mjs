@@ -2,7 +2,9 @@
 // 使い方: node tools/collect.mjs 前回のboats.json 書き出し先
 // 翔和丸は、自動実行の機械によってサイトにつながらないので読まない（画面ではリンクだけ）
 import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import * as R from "./read.mjs";
+import { fit, past } from "./model.mjs";
 
 const [, , before, target] = process.argv, UA = "shussen-calendar (+https://github.com/Brishawn/shussen-calendar)";
 const KOMARU = "https://calendar.google.com/calendar/ical/koji694%40gmail.com/public/basic.ics";
@@ -21,7 +23,7 @@ async function page(url) {
 const RULE = 2; // 釣果の見分け方を変えたら上げる。前の見分け方で残した分を捨てる
 let old = {};
 try { old = JSON.parse(readFileSync(before, "utf8")); } catch { /* 初回 */ }
-if (old.rule !== RULE) old = { auto: old.auto, boats: old.boats, seen: old.seen };
+if (old.rule !== RULE) old = { auto: old.auto, boats: old.boats, seen: old.seen, feat: old.feat };
 const errors = {};
 const read = async (name, f) => {
   try { const v = await f(); if (v && (Array.isArray(v) ? v.length : Object.keys(v).length)) return v; errors[name] = "中身なし"; } catch (e) { errors[name] = String(e.message || e).slice(0, 80); }
@@ -79,6 +81,16 @@ const auto = Object.fromEntries(Object.entries({ ...(old.auto || {}), ...(go || 
 const idle = new Set(old.idle || []), list = fresh.komaru && caught.komaru, first = list && list[list.length - 1].date;
 if (komaru && list) for (const [k, b] of Object.entries(komaru)) if (k <= day(-2) && k >= first) { if (/^(満|貸切)$/.test(b.mark) && !list.some(x => x.date === k)) idle.add(k); else idle.delete(k); }
 
-writeFileSync(target, JSON.stringify({ rule: RULE, at: Date.now(), boats, caught, auto, idle: [...idle].filter(k => k >= day(-400)).sort(), seen, errors }) + "\n");
+// 実績による補正。過去の予報は400日分まで残す
+const feat = {}, models = {};
+for (const key of ["noh", "yaizu"]) {
+  const now = await read("過去の予報 " + key, () => past(key, async u => JSON.parse(await page(u)), today));
+  feat[key] = Object.fromEntries(Object.entries({ ...((old.feat || {})[key] || {}), ...(now || {}) }).filter(([k]) => k >= day(-400)).sort());
+  models[key] = fit(key, feat[key], { caught, auto, idle });
+}
+// ウィジェット用の小さいファイル。no: 今日以降で、こうゆう丸が出港しないと決めた日
+writeFileSync(join(dirname(target), "model.json"), JSON.stringify({ at: Date.now(), models, no: Object.keys(auto).filter(k => k >= today && auto[k] === "no") }) + "\n");
+
+writeFileSync(target, JSON.stringify({ models, feat, rule: RULE, at: Date.now(), boats, caught, auto, idle: [...idle].filter(k => k >= day(-400)).sort(), seen, errors }) + "\n");
 const n = v => (v ? (Array.isArray(v) ? v.length : Object.keys(v).length) : "読めず");
-console.log("予約", Object.entries(boats).map(([k, v]) => k + ":" + n(v)).join(" "), "\n釣果", Object.entries(fresh).map(([k, v]) => k + ":" + n(v)).join(" "), "\n可否", n(auto), "子丸の出ていない日", idle.size, "\n", errors);
+console.log("予約", Object.entries(boats).map(([k, v]) => k + ":" + n(v)).join(" "), "\n釣果", Object.entries(fresh).map(([k, v]) => k + ":" + n(v)).join(" "), "\n可否", n(auto), "子丸の出ていない日", idle.size, "\n補正", JSON.stringify(models), "\n", errors);

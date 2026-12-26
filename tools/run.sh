@@ -7,6 +7,6 @@ if git fetch --depth 1 origin data; then git worktree add -B data ../data origin
 else git worktree add --detach ../data; (cd ../data && git checkout --orphan data && git rm -rfq .); fi
 node tools/collect.mjs ../data/boats.json ../data/boats.json
 cd ../data
-git add boats.json
+git add boats.json model.json
 git commit -qm "予約と釣果を更新"
 git push origin data
