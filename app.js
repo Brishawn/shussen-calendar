@@ -17,41 +17,41 @@
 
   const load = (key, other) => { try { return JSON.parse(localStorage.getItem(key)) ?? other; } catch (e) { return other; } };
   const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 保存できなくても表示はできる */ } };
-  const SAMPLE = !!window.SHUSSEN_SAMPLE, PRE = SAMPLE ? "shussen-sample-" : "shussen-", API = SAMPLE ? "" : (window.SHUSSEN_API || "");
+  const SAMPLE = !!window.SHUSSEN_SAMPLE, PRE = SAMPLE ? "shussen-sample-" : "shussen-", DATA = SAMPLE ? "" : (window.SHUSSEN_DATA || "");
   let raw = SAMPLE ? null : load(CACHE, null), days = {}, open = null, busy = false;
 
-  // ---- 出船の記録 ---- mine: この端末の記録、wait: まだ送れていない分、team: 全員分、snaps: 前日までの予報の控え
-  let mine = load(PRE + "mine", {}), wait = load(PRE + "wait", {}), team = API ? load(PRE + "team", []) : [], snaps = load(PRE + "snaps", {}), code = load(PRE + "code", ""), booked = SAMPLE ? window.SHUSSEN_SAMPLE.booked : API ? load(PRE + "boats", null) : null, caught = SAMPLE ? window.SHUSSEN_SAMPLE.caught : API ? load(PRE + "caught", null) : null, long = false, back = 0, old = null, models = {}, note = "";
-  let me = load(PRE + "id", "");
-  if (!me) { me = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join(""); save(PRE + "id", me); }
+  // ---- 出船の記録 ---- mine: この端末の記録、snaps: 前日までの予報の控え、boats: 自動で読んだ予約と釣果など
+  let mine = load(PRE + "mine", {}), snaps = load(PRE + "snaps", {}), info = SAMPLE ? null : load(PRE + "info", null), booked = null, caught = null, auto = {}, idle = new Set(), long = false, back = 0, old = null, models = {};
+  const note = "記録はこの端末にだけ保存しています。";
+  function unpack() {
+    if (SAMPLE) { booked = window.SHUSSEN_SAMPLE.booked; caught = window.SHUSSEN_SAMPLE.caught; return; }
+    if (!info) return;
+    booked = { at: info.at, boats: info.boats || {} }; caught = { at: info.at, boats: info.caught || {} }; auto = info.auto || {}; idle = new Set(info.idle || []);
+  }
   const idOf = (key, date) => key + "|" + date;
   // 天候ではないと分かる理由の欠航は、学習に使わない
   const OTHER = /人数|人が集|集まら|予約(が)?(な|無|少)|定休|休業|都合|故障|整備|点検|船検|体調|エンジン|ドック/;
   // 1日の記録を数える。この端末の分は手元の記録を正とする
   function votes(key, date) {
-    const row = team.find(x => x.port === key && x.date === date), own = mine[idOf(key, date)], v = { yes: row ? row.yes : 0, no: row ? row.no : 0, f: row && row.f, reasons: (row && row.reasons || []).slice() };
-    if (own) { v[own.result]++; if (own.result === "no") v.reasons.push(own.reason || ""); if (!v.f) v.f = own.f; }
-    v.skip = v.reasons.filter(s => OTHER.test(s)).length;
-    v.auto = row && row.auto || "";
+    const own = mine[idOf(key, date)], v = { yes: 0, no: 0, f: own && own.f, reason: own && own.result === "no" && own.reason || "" };
+    if (own) v[own.result]++;
+    v.skip = OTHER.test(v.reason) ? 1 : 0;
+    v.auto = key === "noh" && auto[date] || "";
+    v.idle = key === "noh" && idle.has(date);
     v.fish = date <= today() && wentOut(date, key);
     return v;
   }
-  // 人の記録を優先し、なければ釣果、こうゆう丸の出港可否の順に使う。明日以降の「出港〇」は予定なので結果にしない
-  const outcome = (v, date) => (v.yes > v.no ? "出船" : v.no > v.yes ? "欠航" : v.yes ? "" : v.fish ? "出船" : v.auto === "no" ? "欠航" : v.auto === "yes" && date <= today() ? "出船" : "");
-  // 学習に使う1日分。仲間の記録 → 釣果（あれば出船） → こうゆう丸の出港可否 の順に優先する
-  const truth = v => { const n = v.yes + v.no - v.skip; return n ? v.yes / n : v.yes || v.no ? null : v.fish ? 1 : v.auto ? (v.auto === "yes" ? 1 : 0) : null; };
+  // 本人の記録 → 釣果 → 子丸の予約と釣果 → こうゆう丸の出港可否 の順に使う。明日以降の「出港〇」は予定なので結果にしない
+  const outcome = (v, date) => (v.yes ? "出船" : v.no ? "欠航" : v.fish ? "出船" : v.idle || v.auto === "no" ? "欠航" : v.auto === "yes" && date <= today() ? "出船" : "");
+  // 学習に使う1日分。順番は outcome と同じ。天候以外の欠航は使わない
+  const truth = (v, date) => { const s = v.skip ? "" : outcome(v, date); return s ? (s === "出船" ? 1 : 0) : null; };
   function train() {
     for (const key of KEYS) {
-      const dates = new Set([...team.filter(x => x.port === key).map(x => x.date), ...Object.keys(mine).filter(k => k.startsWith(key + "|")).map(k => k.split("|")[1]), ...CREW[key].flatMap(([id]) => (caught && caught.boats[id] || []).map(x => x.date))]);
-      models[key] = learn([...dates].filter(d => d <= today()).map(d => { const v = votes(key, d), f = v.f || snaps[idOf(key, d)], y = truth(v); return f && y !== null ? { ...f, y } : {}; }));
+      const dates = new Set([...Object.keys(mine).filter(k => k.startsWith(key + "|")).map(k => k.split("|")[1]), ...CREW[key].flatMap(([id]) => (caught && caught.boats[id] || []).map(x => x.date)), ...(key === "noh" ? [...Object.keys(auto), ...idle] : [])]);
+      models[key] = learn([...dates].filter(d => d <= today()).map(d => { const v = votes(key, d), f = v.f || snaps[idOf(key, d)], y = truth(v, d); return f && y !== null ? { ...f, y } : {}; }));
     }
   }
-  async function call(body) {
-    const r = await fetch(API, { method: "POST", body: JSON.stringify({ code, id: me, ...body }) }), j = await r.json();
-    if (!j.ok) throw new Error(j.error || "error");
-    return j;
-  }
-  // 子丸の予約状況（記録用スクリプトが、子丸の公開カレンダーから読む）
+  // 予約状況の出どころ
   const MAIN = {
     noh: { id: "komaru", name: "子丸", url: "https://komaru694.jimdofree.com/%E4%BA%88%E7%B4%84-%E4%BA%88%E7%B4%84%E7%8A%B6%E6%B3%81/", say: "欠航になっても予約の表示は変わらないことがあります。" },
     yaizu: { id: "fujin", name: "風神丸", url: "https://reserve.castingnet.jp/ship01686.html", say: "予約サイトの表示です。実際の空きは船宿に確かめてください。" }
@@ -82,7 +82,7 @@
     if (date > today()) return [];
     const n = el("div", "komaru catch");
     n.append(el("h3", "", "この日の釣果"));
-    if (!caught) { n.append(el("p", "note", "合言葉を入れると、各船の釣果が出ます。")); return [n]; }
+    if (!caught) { n.append(el("p", "note", "釣果をまだ読み込めていません。")); return [n]; }
     const list = CREW[key].map(([id, name]) => ({ name, all: caught.boats[id], day: (caught.boats[id] || []).filter(x => x.date === date) }));
     const rows = list.flatMap(b => b.day.map(x => catchRow(b.name, x))), none = list.filter(b => b.all && !b.day.length).map(b => b.name), lost = list.filter(b => !b.all).map(b => b.name);
     if (rows.length) { const u = el("ul"); u.append(...rows); n.append(u); }
@@ -94,41 +94,28 @@
   const anchor = (text, url) => { const n = el("a", "", text); n.href = url; n.target = "_blank"; n.rel = "noopener"; return n; };
   const bookShort = b => (b.mark === "空" ? "空" + b.seats : b.mark === "募集" ? "空" : b.mark || "予約");
   const bookLong = b => ({ 空: "空き " + b.seats + "席", 満: "満席", 受付: "受付中", 貸切: "貸切", 休: "休業日", 募集: "空きあり" }[b.mark] || "未定");
+  // 予約と釣果。GitHubの自動実行（tools/collect.mjs）が数時間ごとに作ったものを読む
   async function bookings() {
-    if (!API || !code) return;
-    if (!caught || Date.now() - caught.at > 3600000) call({ action: "catch" }).then(j => { caught = { at: j.at, boats: j.boats }; save(PRE + "caught", caught); compute(); draw(); method(); if (!load(PRE + "seeded", 0)) loadOld(); if (open) detail(open.date, open.key); }).catch(() => { /* 前回の分を使う */ });
-    if (booked && Date.now() - booked.at < 15 * 60000) return;
-    try { const j = await call({ action: "booking" }); booked = { at: j.at, boats: j.boats }; save(PRE + "boats", booked); } catch (e) { /* 前回の分を使う */ }
+    if (!DATA || (info && info.got && Date.now() - info.got < 10 * 60000)) return;
+    try { const j = await get(DATA); if (!j || !j.boats || !j.caught) return; info = { ...j, got: Date.now() }; save(PRE + "info", info); unpack(); } catch (e) { return; /* 前回の分を使う */ }
+    compute(); draw(); method();
+    if (!load(PRE + "seeded", 0)) loadOld();
+    if (open && !busyTyping()) detail(open.date, open.key);
   }
-  async function sync() {
-    if (!API) { note = "記録はこの端末にだけ保存しています。"; return; }
-    if (!code) { note = "合言葉を入れると、仲間と記録を共有できます。"; return; }
-    try {
-      for (const k of Object.keys(wait)) { const [port, date] = k.split("|"), sent = JSON.stringify(wait[k]); await call({ action: "save", port, date, ...wait[k] }); if (JSON.stringify(wait[k]) === sent) delete wait[k]; save(PRE + "wait", wait); }
-      team = (await call({ action: "list" })).rows; save(PRE + "team", team);
-      note = "仲間と共有しています。";
-      for (const x of team) if (x.auto && !x.f && x.date <= today() && snaps[idOf(x.port, x.date)]) { x.f = snaps[idOf(x.port, x.date)]; await call({ action: "feature", date: x.date, f: x.f }); }
-    } catch (e) { note = e.message === "code" ? "合言葉が違います。" : "記録を同期できませんでした。次に開いたときに送ります。"; }
-  }
-  async function vote(date, key, result) {
+  const busyTyping = () => document.activeElement && document.activeElement.id === "reason";
+  function vote(date, key, result) {
     const k = idOf(key, date), r = (days[date] || {})[key], off = mine[k] && mine[k].result === result;
     if (off) delete mine[k]; else mine[k] = { result, f: r ? r.f : snaps[k] };
-    wait[k] = off ? { result: "none" } : mine[k];
-    await keep(date, key);
+    keep(date, key);
   }
-  async function explain(date, key, text) {
+  function explain(date, key, text) {
     const k = idOf(key, date);
     if (!mine[k] || mine[k].result !== "no") return;
     mine[k] = { ...mine[k], reason: text.trim().slice(0, 100) };
-    wait[k] = mine[k];
     if (document.activeElement) document.activeElement.blur();
-    await keep(date, key);
+    keep(date, key);
   }
-  async function keep(date, key) {
-    save(PRE + "mine", mine); save(PRE + "wait", wait);
-    compute(); detail(date, key);
-    await sync(); compute(); draw(); method(); if (open) detail(open.date, open.key);
-  }
+  function keep(date, key) { save(PRE + "mine", mine); compute(); draw(); method(); detail(date, key); }
 
   const get = async url => { const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); };
   // 遡ったときだけ、過去3か月の波と風を取る（端末には保存しない）
@@ -187,7 +174,8 @@
   }
 
   async function refresh(force) {
-    if (busy || (!force && raw && Date.now() - raw.at < FRESH)) return;
+    if (busy) return;
+    if (!force && raw && Date.now() - raw.at < FRESH) { bookings(); return; }
     busy = true; status();
     let failed = false;
     if (window.SHUSSEN_SAMPLE) raw = window.SHUSSEN_SAMPLE;
@@ -199,7 +187,7 @@
         save(CACHE, raw);
       }
     }
-    await bookings(); await sync();
+    await bookings();
     busy = false;
     compute(); draw(); status(failed); method();
     if (open) detail(open.date, open.key);
@@ -301,10 +289,11 @@
         f.addEventListener("submit", e => { e.preventDefault(); explain(date, key, input.value); });
         rate.append(f);
       }
+      if (v.idle && !v.yes && !v.no && !v.fish) rate.append(el("p", "said", "子丸は満席か貸切でしたが釣果が出ていないので「欠航」として扱っています。違うときは押して直せます。"));
       if (v.auto) rate.append(el("p", "said", "こうゆう丸の出港可否: " + (v.auto === "yes" ? "〇" : "×") + "（自動）"));
-      const said = v.reasons.filter(Boolean);
+      const said = [v.reason].filter(Boolean);
       if (said.length) rate.append(el("p", "said", "理由: " + [...new Set(said)].join("／")));
-      rate.append(el("p", "note", (v.yes + v.no ? "記録: 出船 " + v.yes + "人、欠航 " + v.no + "人。もう一度押すと取り消せます。" : "") + (v.skip ? "天候以外の欠航は学習に使いません。" : "") + note));
+      rate.append(el("p", "note", (v.yes + v.no ? "もう一度押すと取り消せます。" : "") + (v.skip ? "天候以外の欠航は学習に使いません。" : "") + note));
       box.append(rate);
     };
     if (!r) { box.append(tabs, ...catchBox(date, key), el("p", "why", date < today() ? (SAMPLE ? "見本では、過去の日の波・風と確度を出していません。" : "この日の波と風の記録はありません。") : "この日の波の予報はまだ出ていません。")); $("when").textContent = title(date); booking(); rating(); return show(); }
@@ -397,9 +386,6 @@ const say = x => (x.on ? "補正に反映中" : x.n < NEED ? "あと" + (NEED - 
   $("older").addEventListener("click", () => { back += 4; draw(); loadOld(); });
   $("home").addEventListener("click", () => { back = 0; draw(); });
   $("more").addEventListener("click", () => { long = !long; draw(); });
-  $("codeform").hidden = !API;
-  $("code").value = code;
-  $("codeform").addEventListener("submit", async e => { e.preventDefault(); code = $("code").value.trim(); save(PRE + "code", code); $("codenote").textContent = "確認しています…"; await bookings(); await sync(); $("codenote").textContent = note; compute(); draw(); method(); });
 
   $("reload").addEventListener("click", () => refresh(true));
   $("close").addEventListener("click", close);
@@ -415,5 +401,5 @@ const say = x => (x.on ? "補正に反映中" : x.n < NEED ? "あと" + (NEED - 
   if (window.SHUSSEN_SAMPLE || matchMedia("(display-mode: standalone)").matches || navigator.standalone) $("app").hidden = true;
   if (!window.SHUSSEN_SAMPLE && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 
-  compute(); close(); status(); method(); refresh();
+  unpack(); compute(); close(); status(); method(); refresh();
 })();

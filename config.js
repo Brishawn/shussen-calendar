@@ -1,2 +1,2 @@
-// 記録用スクリプト（Google Apps Script）のURL。空なら記録は各端末だけに保存する
-window.SHUSSEN_API = "";
+// 予約と釣果のデータ。GitHubの自動実行（.github/workflows/collect.yml）が数時間ごとに作る
+window.SHUSSEN_DATA = "https://raw.githubusercontent.com/Brishawn/shussen-calendar/data/boats.json";
