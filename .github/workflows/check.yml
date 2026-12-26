@@ -1,0 +1,17 @@
+name: 接続の確認
+on:
+  push:
+    paths: [".github/workflows/check.yml"]
+jobs:
+  check:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, ubuntu-24.04-arm, ubuntu-latest]
+        n: [1, 2, 3, 4, 5]
+    steps:
+      - run: |
+          echo "結果 ${{ matrix.os }} $(curl -s --max-time 8 https://api.ipify.org) $(curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 8 https://shouwamaru.1my.jp/)"
+        shell: bash
