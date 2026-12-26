@@ -406,5 +406,8 @@ const say = x => (x.on ? "補正に反映中" : x.n < NEED ? "あと" + (NEED - 
   if (window.SHUSSEN_SAMPLE || matchMedia("(display-mode: standalone)").matches || navigator.standalone) $("app").hidden = true;
   if (!window.SHUSSEN_SAMPLE && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 
-  unpack(); compute(); close(); status(); method(); refresh();
+  // ウィジェットからのリンク（#2026-12-27-noh）で、その日の詳細を開く
+  const jump = () => { const m = /^#(\d{4}-\d\d-\d\d)(?:-(noh|yaizu))?$/.exec(location.hash); if (m && m[1] >= shift(today(), -28)) detail(m[1], m[2] || "noh"); };
+  addEventListener("hashchange", jump);
+  unpack(); compute(); close(); status(); method(); jump(); refresh().then(() => { if (!open) jump(); });
 })();

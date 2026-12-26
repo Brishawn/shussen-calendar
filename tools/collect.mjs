@@ -88,8 +88,14 @@ for (const key of ["noh", "yaizu"]) {
   feat[key] = Object.fromEntries(Object.entries({ ...((old.feat || {})[key] || {}), ...(now || {}) }).filter(([k]) => k >= day(-400)).sort());
   models[key] = fit(key, feat[key], { caught, auto, idle });
 }
-// ウィジェット用の小さいファイル。no: 今日以降で、こうゆう丸が出港しないと決めた日
-writeFileSync(join(dirname(target), "model.json"), JSON.stringify({ at: Date.now(), models, no: Object.keys(auto).filter(k => k >= today && auto[k] === "no") }) + "\n");
+// 決まった結果（ページの outcome と同じ順番）。今日と明日以降の分だけ
+const fishOn = (key, d) => (key === "noh" ? ["komaru", "fuji", "kouyuu", "kaiou"] : ["fujin"]).some(k => (caught[k] || []).some(x => x.date === d));
+const done = { noh: {}, yaizu: {} };
+for (let n = 0; n < 10; n++) { const d = day(n); for (const key of ["noh", "yaizu"]) { const v = n === 0 && fishOn(key, d) ? "出船" : key === "noh" && auto[d] === "no" ? "欠航" : key === "noh" && n === 0 && auto[d] === "yes" ? "出船" : ""; if (v) done[key][d] = v; } }
+const mark = b => (b.mark === "空" ? "空" + b.seats : b.mark === "募集" ? "空" : b.mark || "予約");
+const book = Object.fromEntries([["noh", "komaru"], ["yaizu", "fujin"]].map(([key, k]) => [key, Object.fromEntries(Object.entries(boats[k] || {}).filter(([d]) => d >= today && d <= day(9)).map(([d, b]) => [d, mark(b)]))]));
+// ウィジェット用の小さいファイル。no: 今日以降で、こうゆう丸が出港しないと決めた日、book: 子丸と風神丸の予約
+writeFileSync(join(dirname(target), "model.json"), JSON.stringify({ at: Date.now(), models, no: Object.keys(auto).filter(k => k >= today && auto[k] === "no"), done, book }) + "\n");
 
 writeFileSync(target, JSON.stringify({ models, feat, rule: RULE, at: Date.now(), boats, caught, auto, idle: [...idle].filter(k => k >= day(-400)).sort(), seen, errors }) + "\n");
 const n = v => (v ? (Array.isArray(v) ? v.length : Object.keys(v).length) : "読めず");
