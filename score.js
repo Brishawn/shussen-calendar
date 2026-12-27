@@ -130,13 +130,13 @@
       if (Math.max(...d.map(Math.abs)) < 1e-6) break;
     }
     const range = k => [Math.min(...list.map(x => x[k])), Math.max(...list.map(x => x[k]))];
-    return { n, on: true, ...fit, q, w: range("w"), v: range("v") };
+    return { n, on: true, ...fit, q, w: range("w"), v: range("v"), up: Math.min(UP, 10 + 4 * no.length), down: Math.min(DOWN, 10 + 6 * yes.length) }; // 欠航が少ないうちは上げ幅、出船が少ないうちは下げ幅をせまくする
   }
   function adjust(model, score, w, v) {
     if (!model || !model.on) return score;
     const x = axes(clamp(w, model.w[0], model.w[1]), clamp(v, model.v[0], model.v[1])); // 記録のない荒れ方へは伸ばさない
     const p = 100 * sigmoid(start(score) + x.reduce((a, u, i) => a + u * model.q[i], 0));
-    return clamp(Math.round(clamp(p, score - DOWN, score + UP) / 5) * 5, 5, 95);
+    return clamp(Math.round(clamp(p, score - (model.down || DOWN), score + (model.up || UP)) / 5) * 5, 5, 95);
   }
 
   root.Shussen = { PORTS, FROM, TO, NEED, UP, DOWN, judge, learn, adjust, windName, half };

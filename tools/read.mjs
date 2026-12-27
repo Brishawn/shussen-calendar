@@ -27,10 +27,10 @@ export function readFeed(xml, today) {
 }
 
 // 風神丸: 「釣行日：2026年12月24日（木）大潮 魚の名前 大きさ 数 コメント」が並ぶ
-export function readFujinCatch(html) {
+export function readFujinCatch(html, url) {
   return plain(html).replace(/\n/g, " ").split(/釣行日[：:]/).slice(1).map(s => {
     const t = halfOf(s), m = /^(20\d\d)年(\d{1,2})月(\d{1,2})日\s*(?:[（(].[）)])?\s*(大潮|中潮|小潮|長潮|若潮)?\s*(.*)$/.exec(t);
-    return m && { date: m[1] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[3]).slice(-2), title: "", text: cut(m[5].split(/本日|続きを表示|釣り船詳細/)[0] || m[5], 45), url: "https://www.chowari.jp/ship/01686/catch/" };
+    return m && { date: m[1] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[3]).slice(-2), title: "", text: cut(m[5].split(/本日|続きを表示|釣り船詳細/)[0] || m[5], 45), url: url || "https://www.chowari.jp/ship/01686/catch/" };
   }).filter(Boolean);
 }
 
@@ -71,6 +71,25 @@ export function readKouyuu(csv, from, to) {
     if ((d.mark || d.what) && !days[k]) days[k] = d;
   });
   return { go: go, days: days };
+}
+
+// 快弘丸: ブログの記事の後半に「12月28日 タチウオ 満席」の行が並ぶ。新しい記事の書き方を優先する
+export function readKaikou(xml, from, to) {
+  const days = {}; let at = "";
+  xml.split(/<item\b/).slice(1).forEach(x => {
+    const m = /<description>([\s\S]*?)<\/description>/.exec(x), when = new Date((/<pubDate>([^<]*)</.exec(x) || [])[1]);
+    if (!m || isNaN(when)) return;
+    const posted = new Date(when.getTime() + 9 * 3600000).toISOString().slice(0, 10), seen = {};
+    if (!at) at = when.getTime();
+    plain(unescape2(m[1])).split("\n").map(halfOf).forEach(s => {
+      const r = /^\d{1,2}月\s*\d{1,2}日\s*(.+)$/.exec(s), k = r && !/釣果/.test(s) ? dateOf(s, posted) : "";
+      if (!k || k < from || k > to || days[k] || seen[k]) return;
+      const seat = /(\d+)\s*名\s*空/.exec(r[1]), ask = /お客さん/.test(r[1]), mark = seat ? "空" : ask ? "募集" : /満/.test(r[1]) ? "満" : /休/.test(r[1]) ? "休" : /貸し?切/.test(r[1]) ? "貸切" : "";
+      const what = cut(r[1].split(/満席|お客さん|貸し?切|休み|\d+\s*名\s*空/)[0], 20) + (ask ? "（お客さんが入れば出船）" : "");
+      if (mark || what) { days[k] = { mark: mark, seats: seat ? Number(seat[1]) : null, what: what }; seen[k] = 1; }
+    });
+  });
+  return { days: days, at: at };
 }
 
 // 風神丸: 予約サイトの表。見出しの日付の列に ○（受付中）×（満席）休、または残席数が入る

@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 createRequire(import.meta.url)("../score.js");
 const { PORTS, judge, learn } = globalThis.Shussen;
-const CREW = { noh: ["komaru", "fuji", "kouyuu", "kaiou"], yaizu: ["fujin"] }; // 釣果で「出船」とみなす船
+const CREW = { noh: ["komaru", "fuji", "kouyuu", "kaiou"], yaizu: ["fujin", "kaikou", "kouei"] }; // 釣果で「出船」とみなす船
 
 // 過去3か月の予報から、日ごとの {s: 計算式の確度, w: 波の最大, v: 風の最大} を出す
 export async function past(key, json, today) {
@@ -20,10 +20,10 @@ export async function past(key, json, today) {
 }
 
 // 順番はページと同じ: 釣果 → 子丸の予約と釣果 → こうゆう丸の出港可否
-export function fit(key, feat, { caught, auto, idle }) {
-  const fish = new Set(CREW[key].flatMap(k => (caught[k] || []).map(x => x.date)));
+export function fit(key, feat, { caught, auto, idle, idleY = new Set(), outY = [] }) {
+  const fish = new Set(CREW[key].flatMap(k => (caught[k] || []).map(x => x.date)).concat(key === "yaizu" ? outY : []));
   return learn(Object.entries(feat).map(([d, f]) => {
-    const y = fish.has(d) ? 1 : key !== "noh" ? null : idle.has(d) || auto[d] === "no" ? 0 : auto[d] === "yes" ? 1 : null;
+    const y = fish.has(d) ? 1 : key !== "noh" ? (idleY.has(d) ? 0 : null) : idle.has(d) || auto[d] === "no" ? 0 : auto[d] === "yes" ? 1 : null;
     return y === null ? {} : { ...f, y };
   }));
 }

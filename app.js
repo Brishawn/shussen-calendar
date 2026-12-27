@@ -21,12 +21,12 @@
   let raw = SAMPLE ? null : load(CACHE, null), days = {}, open = null, busy = false;
 
   // ---- 出船の記録 ---- mine: この端末の記録、snaps: 前日までの予報の控え、boats: 自動で読んだ予約と釣果など
-  let mine = load(PRE + "mine", {}), snaps = load(PRE + "snaps", {}), info = SAMPLE ? null : load(PRE + "info", null), booked = null, caught = null, auto = {}, idle = new Set(), long = false, back = 0, old = null, models = {};
+  let mine = load(PRE + "mine", {}), snaps = load(PRE + "snaps", {}), info = SAMPLE ? null : load(PRE + "info", null), booked = null, caught = null, auto = {}, idle = new Set(), idleY = new Set(), long = false, back = 0, old = null, models = {};
   const note = "記録はこの端末にだけ保存しています。";
   function unpack() {
     if (SAMPLE) { booked = window.SHUSSEN_SAMPLE.booked; caught = window.SHUSSEN_SAMPLE.caught; return; }
     if (!info) return;
-    booked = { at: info.at, boats: info.boats || {}, seen: info.seen || {} }; caught = { at: info.at, boats: info.caught || {} }; auto = info.auto || {}; idle = new Set(info.idle || []);
+    booked = { at: info.at, boats: info.boats || {}, seen: info.seen || {} }; caught = { at: info.at, boats: info.caught || {} }; auto = info.auto || {}; idle = new Set(info.idle || []); idleY = new Set(info.idleY || []);
   }
   const idOf = (key, date) => key + "|" + date;
   // 天候ではないと分かる理由の欠航は、学習に使わない
@@ -37,11 +37,11 @@
     if (own) v[own.result]++;
     v.skip = OTHER.test(v.reason) ? 1 : 0;
     v.auto = key === "noh" && auto[date] || "";
-    v.idle = key === "noh" && idle.has(date);
+    v.idle = (key === "noh" ? idle : idleY).has(date);
     v.fish = date <= today() && wentOut(date, key);
     return v;
   }
-  // 本人の記録 → 釣果 → 子丸の予約と釣果 → こうゆう丸の出港可否 の順に使う。明日以降の「出港〇」は予定なので結果にしない
+  // 本人の記録 → 釣果 → 予約と釣果からの判断（能生は子丸、焼津は3隻） → こうゆう丸の出港可否 の順に使う。明日以降の「出港〇」は予定なので結果にしない
   const outcome = (v, date) => (v.yes ? "出船" : v.no ? "欠航" : v.fish ? "出船" : v.idle || v.auto === "no" ? "欠航" : v.auto === "yes" && date <= today() ? "出船" : "");
   // 学習に使う1日分。順番は outcome と同じ。天候以外の欠航は使わない
   const truth = (v, date) => { const s = v.skip ? "" : outcome(v, date); return s ? (s === "出船" ? 1 : 0) : null; };
@@ -49,7 +49,7 @@
     for (const key of KEYS) {
       // 自分で押した記録がなければ、自動実行が作った補正をそのまま使う（ウィジェットと同じ値になる）
       if (info && info.models && info.models[key] && !Object.keys(mine).some(k => k.startsWith(key + "|"))) { models[key] = info.models[key]; continue; }
-      const dates = new Set([...Object.keys(mine).filter(k => k.startsWith(key + "|")).map(k => k.split("|")[1]), ...CREW[key].flatMap(([id]) => (caught && caught.boats[id] || []).map(x => x.date)), ...(key === "noh" ? [...Object.keys(auto), ...idle] : [])]);
+      const dates = new Set([...Object.keys(mine).filter(k => k.startsWith(key + "|")).map(k => k.split("|")[1]), ...CREW[key].flatMap(([id]) => (caught && caught.boats[id] || []).map(x => x.date)), ...(key === "noh" ? [...Object.keys(auto), ...idle] : [...idleY])]);
       models[key] = learn([...dates].filter(d => d <= today()).map(d => { const v = votes(key, d), f = v.f || snaps[idOf(key, d)], y = truth(v, d); return f && y !== null ? { ...f, y } : {}; }));
     }
   }
@@ -59,22 +59,27 @@
     yaizu: { id: "fujin", name: "風神丸", url: "https://reserve.castingnet.jp/ship01686.html", say: "予約サイトの表示です。実際の空きは船宿に確かめてください。" }
   };
   const bookOf = (key, date) => { const all = booked && booked.boats[MAIN[key].id]; return (all && all[date]) || null; };
-  // 能生のほかの船。read のある船は日ごとに読む。ないものは予約ページへのリンクだけ
-  const FLEET = [
+  // 毎日は出さない、詳細だけの船。read のある船は日ごとに読む。ないものは予約ページへのリンクだけ
+  const FLEET = { noh: [
     { name: "ふじ丸", read: "fuji", url: "https://fujimaru227.wixsite.com/mysite" },
     { name: "翔和丸", url: "https://shouwamaru.1my.jp/", say: "予約・釣果はサイトで確認" },
     { name: "海皇丸", read: "kaiou", url: "https://kaioumaru2019.livedoor.blog/" },
     { name: "こうゆう丸", read: "kouyuu", url: "https://kouyuu-ngt.com/yoyaku_jyoukyou.html", say: "予約ページで確認" },
     { name: "金栄丸", url: "https://www.kineimaru.com/", say: "予約ページで確認" },
     { name: "日吉丸", url: "https://papaco2.wixsite.com/papacom/about_us", say: "公開なし（電話で確認）" }
-  ];
+  ], yaizu: [
+    { name: "快弘丸", read: "kaikou", url: "https://ameblo.jp/suruga-bay/", say: "ブログで確認" },
+    { name: "興栄丸", url: "https://yaizu-koueimaru.com/", say: "予約ページで確認" }
+  ] };
   // 3つ目に住所がある船は釣果を読まず、いつもリンクだけを出す
   const CREW = {
     noh: [["komaru", "子丸"], ["fuji", "ふじ丸"], ["kouyuu", "こうゆう丸"], ["shouwa", "翔和丸", "https://shouwamaru.1my.jp/"], ["kaiou", "海皇丸"]],
-    yaizu: [["fujin", "風神丸"]]
+    yaizu: [["fujin", "風神丸"], ["kaikou", "快弘丸"], ["kouei", "興栄丸"]]
   };
+  // 釣果の文の後ろに続く予定やお知らせを落とす
+  const tidy = t => { const c = Array.from(String(t || "").split(/\s*(?:今後の出船|\d{1,2}日、|ご予約)/)[0].trim()); return c.length > 45 ? c.slice(0, 45).join("") + "…" : c.join(""); };
   const catchRow = (name, x) => {
-    const li = el("li"), top = el("div", "ctop"), words = [x.title, x.text].filter(Boolean);
+    const li = el("li"), top = el("div", "ctop"), words = [x.title, tidy(x.text)].filter(Boolean);
     top.append(el("b", "", name));
     if (/^https:/.test(x.url)) top.append(anchor("くわしく", x.url));
     li.append(top); if (words[0]) li.append(el("div", "", words[0])); if (words[1]) li.append(el("div", "ctext", words[1]));
@@ -264,12 +269,12 @@
     });
     const booking = () => {
       if (!booked || date < today()) return;
-      one(); if (key === "noh") fleet();
+      one(); fleet();
     };
     const fleet = () => {
       const n = el("div", "komaru"), list = el("ul", "fleet");
-      n.append(el("h3", "", "能生のほかの船"));
-      FLEET.forEach(f => {
+      n.append(el("h3", "", PORTS[key].name + "のほかの船"));
+      FLEET[key].forEach(f => {
         const all = f.read && booked.boats[f.read], b = all && all[date], li = el("li");
         li.append(anchor(f.name, f.url), el("span", "state" + (b && (b.mark === "空" || b.mark === "募集") ? " free" : ""), (f.say && !all) ? f.say : (!all ? "読み取れず" : (b ? bookLong(b) : "記載なし") + stale(f.read))), el("span", "what", b ? b.what : ""));
         list.append(li);
@@ -304,7 +309,7 @@
         f.addEventListener("submit", e => { e.preventDefault(); explain(date, key, input.value); });
         rate.append(f);
       }
-      if (v.idle && !v.yes && !v.no && !v.fish) rate.append(el("p", "said", "子丸は満席か貸切でしたが釣果が出ていないので「欠航」として扱っています。違うときは押して直せます。"));
+      if (v.idle && !v.yes && !v.no && !v.fish) rate.append(el("p", "said", (key === "noh" ? "子丸は満席か貸切でしたが釣果が出ていないので" : "お客さんがいそうな日なのに、風神丸・快弘丸・興栄丸のどれも釣果が出ていないので") + "「欠航」として扱っています。違うときは押して直せます。"));
       if (v.auto) rate.append(el("p", "said", "こうゆう丸の出港可否: " + (v.auto === "yes" ? "〇" : "×") + "（自動）"));
       const said = [v.reason].filter(Boolean);
       if (said.length) rate.append(el("p", "said", "理由: " + [...new Set(said)].join("／")));

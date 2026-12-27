@@ -92,3 +92,7 @@ dl{display:grid;grid-template-columns:3em 1fr;gap:6px 8px;margin:0;font-size:15p
 @media(min-width:560px){.chip{font-size:17px}.line{gap:6px}.chip small{display:inline;font-size:12px}.chip .known{font-size:16px}.chip .mark{width:20px;height:20px;font-size:12px}.cell{padding:5px}}
 @media(min-width:900px){main{grid-template-columns:minmax(0,1fr) 380px;align-items:start;padding:24px 16px 48px}#panel{position:sticky;top:16px;grid-row:1/6;grid-column:2;border:1px solid var(--line);border-radius:16px;padding:6px 20px 20px;max-height:calc(100dvh - 32px);overflow-y:auto}#panel:not(.open) #close{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* 状態の文が長い船は、釣りものを次の行へ送る */
+.fleet li{flex-wrap:wrap}
+.fleet .what:empty{display:none}
+.fleet .what{flex:1 1 7em;min-width:5em}
