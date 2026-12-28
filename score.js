@@ -88,7 +88,7 @@
     // 見通しの言葉は、画面に出す確度（補正があれば補正後）で選ぶ
     const tell = shown => {
       let why;
-      if (bad.length && bad[0].limit <= base) why = bad.slice(0, 2).map(c => c.short).join("、") + "のため、" + (shown <= 30 ? "欠航の可能性が高い" : shown <= 65 ? "出船は微妙" : "少し下げている") + "。";
+      if (bad.length && bad[0].limit <= base) why = bad.slice(0, 2).map(c => c.short).join("、") + "のため、" + (shown <= 35 ? "欠航の可能性が高い" : shown <= 65 ? "出船は微妙" : "少し下げている") + "。";
       else if (base < 70) why = "波（最大" + high.wave.toFixed(1) + "m）と風（最大" + windy.wind.toFixed(0) + "m/s）が重なり、出船しにくい。";
       else why = "波は最大" + high.wave.toFixed(1) + "m、風は最大" + windy.wind.toFixed(0) + "m/sで、中止につながる条件は少ない。";
       if (far) why += far.short + "。";
