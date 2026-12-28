@@ -181,6 +181,7 @@
         r.f = snaps[k] || seen;
         if (date < now) r.rule = r.f.s;
         r.score = adjust(models[key], r.rule, r.high.wave, r.windy.wind);
+        r.why = r.tell(r.score);
         if (r.score !== r.rule) r.why += "過去の記録をもとに、計算式の" + r.rule + "%を" + r.score + "%に補正した。";
         r.votes = votes(key, date); r.result = outcome(r.votes, date); r.past = date < now;
         (days[date] = days[date] || {})[key] = r;
